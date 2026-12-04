@@ -2,6 +2,14 @@ from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
 
+"""
+Repräsentiert eine einzelne Veranstaltung des Ferienprogramms.
+
+Dient als gemeinsames Datenmodell für den Excel-Import,
+das Dashboard, die Vertragsgenerierung und den Open-Data-Export.
+Die ursprüngliche Excel-Zeilennummer ermöglicht die
+Rückverfolgung zur Datenquelle.
+"""
 @dataclass
 class Event:
     source_row: int
