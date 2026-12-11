@@ -24,8 +24,9 @@ auf Grundlage einer bestehenden Excel-Kalkulationsdatei.
 | --- | --- |
 | Python | Programmiersprache |
 | OpenPyXL | Excel-Datenverarbeitung |
-| Flask | Webanwendung |
-| Bootstrap | Benutzeroberfläche |
+| FastAPI | Webanwendung |
+| React | Benutzeroberfläche |
+| Pydantic | Datenmodell |
 | DocxTemplate | Vertragsgenerierung |
 | PyInstaller | Ausführbares Vertragsprogramm |
 | Pytest | Automatisierte Tests |
