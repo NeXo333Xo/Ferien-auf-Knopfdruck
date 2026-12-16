@@ -7,8 +7,9 @@ Open-Data-Export.
 
 from datetime import date, time
 from decimal import Decimal
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Referent(BaseModel):
@@ -75,3 +76,40 @@ class Event(BaseModel):
     participant_fee: Decimal | None = None
     kosten: Kostenaufstellung
     referent: Referent
+
+
+class ImportProblem(BaseModel):
+    """Ein beim Excel-Import gefundenes Problem (Fehler oder Warnung).
+
+    ``zeile`` ist die Zeilennummer in der Excel-Datei, ``feld`` die
+    Spaltenüberschrift der betroffenen Spalte.
+    """
+
+    zeile: int
+    feld: str
+    meldung: str
+    stufe: Literal["Fehler", "Warnung"] = "Fehler"
+
+    def __str__(self) -> str:
+        return(
+            f"[{self.stufe}] Zeile {self.zeile}, "
+            f"{self.feld}: {self.meldung}"
+        )
+
+
+class ImportErgebnis(BaseModel):
+    """Ergebnis des Excel-Imports: fehlerfreie Veranstaltungen plus
+    alle gefundenen Probleme. Zeilen mit mindestens einem Fehler
+    landen nicht in ``veranstaltungen``.
+    """
+
+    veranstaltungen: list[Event] = Field(default_factory=list)
+    probleme: list[ImportProblem] = Field(default_factory=list)
+
+    @property
+    def fehler(self) -> list[ImportProblem]:
+        return [i for i in self.probleme if i.stufe == "Fehler"]
+
+    @property
+    def warnungen(self) -> list[ImportProblem]:
+        return [i for i in self.probleme if i.stufe == "Warnung"]
