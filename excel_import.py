@@ -15,10 +15,10 @@ from models import (
 )
 from validation import pruefe_veranstaltung
 
-# Gesamtzahl der ausgelesenen Spalten (A bis AW): deckt sowohl die
+# Gesamtzahl der ausgelesenen Spalten (A bis AX): deckt sowohl die
 # Dashboard-/Open-Data-Felder (bis Spalte S) als auch die für die
 # Vertragserstellung nötigen Kosten- und Referentenfelder ab.
-MAX_COL = 49
+MAX_COL = 50
 
 # Spalten, deren Wert in Excel per Formel berechnet wird (Index ab 0).
 # Mit data_only=True liest openpyxl nur den zuletzt von Excel
@@ -169,23 +169,38 @@ def parse_uhrzeit(value: time | datetime | str | None) -> time | None:
 
     raise ValueError(f"'{value}' ist keine gültige Uhrzeit.")
 
-def parse_ja_nein(value: str | None) -> bool | None:
-    """Interpretiert die Excel-Spalte "Vor- und Nachbereitung?" (Werte
-    "Ja" / "Nein" / leer) als bool. Unbekannte oder leere Werte werden
-    als None zurückgegeben, statt stillschweigend als False gewertet
-    zu werden.
-    """
+def parse_ja_nein(value: bool | int | float | str | None) -> bool | None:
+    """Interpretiert Ja/Nein- und 0/1-Werte aus Excel als bool."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+
+    normalized = str(value).strip().lower()
+
+    if normalized in {"ja", "1", "true"}:
+        return True
+    if normalized in {"nein", "0", "false"}:
+        return False
+
+    return None
+
+
+def parse_ferienzeitraum(value: str | int | float | None) -> str | None:
+    """Liest die manuell gepflegte Ferienkategorie aus Excel ein."""
     if value is None:
         return None
 
     normalized = str(value).strip().lower()
-
-    if normalized == "ja":
-        return True
-    if normalized == "nein":
-        return False
-
-    return None
+    if not normalized:
+        return None
+    if normalized not in {"ostern", "sommer", "herbst", "workshop"}:
+        raise ValueError(
+            "Ferien muss Ostern, Sommer, Herbst oder Workshop sein."
+        )
+    return normalized
 
 
 def as_text(value: str | int | float | None) -> str | None:
@@ -291,6 +306,27 @@ def _zeile_einlesen(
         material_brutto=konvertiere(parse_fee, 29, "Material brutto"),
         sonstiges=konvertiere(parse_fee, 30, "Sonstiges"),
         raummiete=konvertiere(parse_fee, 31, "Raummiete"),
+        betreuungskosten=konvertiere(parse_fee, 32, "BETREUER Kosten"),
+        betreuung_stunden_taeglich=konvertiere(
+            parse_fee, 33, "BETREUER Stunden täglich"
+        ),
+        betreuung_ferienprogramm=konvertiere(
+            parse_ganzzahl, 34, "BETREUER Ferienprogramm"
+        ),
+        betreuung_extern=konvertiere(
+            parse_ganzzahl, 35, "BETREUER Extern"
+        ),
+        essen_kosten=konvertiere(parse_fee, 36, "ESSEN Kosten"),
+        essen_anzahl_referenten=konvertiere(
+            parse_ganzzahl, 37, "ESSEN Anzahl Referenten"
+        ),
+        essen_anzahl_gesamt=konvertiere(
+            parse_ganzzahl, 38, "Anzahl Essen insgesamt"
+        ),
+        essen_preis_pro_essen=konvertiere(
+            parse_fee, 39, "ESSEN Preis pro Essen"
+        ),
+        essen_zustaendigkeit=as_text(row[40]),
     )
 
     referent = Referent(
@@ -324,12 +360,14 @@ def _zeile_einlesen(
             title=title,
             wer=as_text(row[3]),
             week=konvertiere(parse_ganzzahl, 4, "WOCHE"),
+            ferienzeitraum=konvertiere(parse_ferienzeitraum, 49, "Ferien"),
             status_vertrag=as_text(row[5]),
             start_date=start_date,
             end_date=konvertiere(parse_date, 12, "Datum Ende"),
             start_time=konvertiere(parse_uhrzeit, 13, "Uhrzeit von"),
             end_time=konvertiere(parse_uhrzeit, 14, "Uhrzeit bis"),
             location=as_text(row[15]),
+            early_care=konvertiere(parse_ja_nein, 19, "FB"),
             capacity=konvertiere(parse_ganzzahl, 16, "Anzahl TN"),
             min_age=konvertiere(parse_ganzzahl, 17, "Alter von"),
             max_age=konvertiere(parse_ganzzahl, 18, "Alter bis"),
@@ -391,6 +429,31 @@ def load_events(file_path: str | Path) -> ImportErgebnis:
 
             if event is not None:
                 zeilen_probleme.extend(pruefe_veranstaltung(event))
+                kostenaufteilung = (
+                    event.kosten.honorar_vor_und_nachbereitung,
+                    event.kosten.honorar_veranstaltungsdauer,
+                    event.kosten.material_brutto,
+                    event.kosten.raummiete,
+                    event.kosten.sonstiges,
+                )
+                if (
+                    event.ferienzeitraum is None
+                    and any(
+                        betrag is not None and betrag != 0
+                        for betrag in kostenaufteilung
+                    )
+                ):
+                    zeilen_probleme.append(
+                        ImportProblem(
+                            zeile=row_number,
+                            feld="Ferien",
+                            meldung=(
+                                "Ferien fehlt. Die Einzelkosten können daher "
+                                "keiner Ferienzeile im Vertrag zugeordnet werden."
+                            ),
+                            stufe="Warnung",
+                        )
+                    )
 
             ergebnis.probleme.extend(zeilen_probleme)
 

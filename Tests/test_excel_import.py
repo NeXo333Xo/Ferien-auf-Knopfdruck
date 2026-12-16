@@ -8,6 +8,7 @@ from excel_import import (
     as_text,
     load_events,
     parse_date,
+    parse_ferienzeitraum,
     parse_fee,
     parse_ganzzahl,
     parse_ja_nein,
@@ -32,6 +33,7 @@ def test_erfolgreicher_import(excel_datei):
     assert erste.end_date == date(2026, 10, 9)
     assert erste.start_time == time(9, 0)
     assert erste.capacity == 20
+    assert erste.early_care is True
     assert erste.participant_fee == Decimal("85.00")
     assert erste.kosten.kosten_vertrag == Decimal("100")
     # PLZ kommt als float aus Excel und muss als Text ankommen.
@@ -230,8 +232,62 @@ def test_parse_uhrzeit():
 def test_parse_ja_nein():
     assert parse_ja_nein("Ja") is True
     assert parse_ja_nein(" nein ") is False
+    assert parse_ja_nein(1) is True
+    assert parse_ja_nein(0) is False
     assert parse_ja_nein(None) is None
     assert parse_ja_nein("vielleicht") is None
+
+
+def test_importiert_ferienzeitraum_und_zusatzkosten(excel_datei):
+    ergebnis = load_events(
+        excel_datei(
+            [
+                zeile(
+                    ferien="Herbst",
+                    betreuungskosten=25,
+                    betreuung_stunden=5.5,
+                    betreuung_ferienprogramm=2,
+                    betreuung_extern=1,
+                    essen_kosten=40,
+                    essen_referenten=1,
+                    essen_gesamt=10,
+                    essen_preis="4,00",
+                    essen_zustaendigkeit="Catering",
+                )
+            ]
+        )
+    )
+
+    event = ergebnis.veranstaltungen[0]
+    assert event.ferienzeitraum == "herbst"
+    assert event.kosten.betreuungskosten == Decimal("25")
+    assert event.kosten.betreuung_stunden_taeglich == Decimal("5.5")
+    assert event.kosten.betreuung_ferienprogramm == 2
+    assert event.kosten.betreuung_extern == 1
+    assert event.kosten.essen_kosten == Decimal("40")
+    assert event.kosten.essen_anzahl_referenten == 1
+    assert event.kosten.essen_anzahl_gesamt == 10
+    assert event.kosten.essen_preis_pro_essen == Decimal("4.00")
+    assert event.kosten.essen_zustaendigkeit == "Catering"
+
+
+def test_fehlender_ferienzeitraum_meldet_warnung_ohne_event_zu_verwerfen(
+    excel_datei,
+):
+    ergebnis = load_events(excel_datei([zeile(ferien=None)]))
+
+    assert len(ergebnis.veranstaltungen) == 1
+    assert any(
+        problem.feld == "Ferien" and problem.stufe == "Warnung"
+        for problem in ergebnis.probleme
+    )
+
+
+def test_parse_ferienzeitraum():
+    assert parse_ferienzeitraum(" Herbst ") == "herbst"
+    assert parse_ferienzeitraum(None) is None
+    with pytest.raises(ValueError):
+        parse_ferienzeitraum("Winter")
 
 
 def test_as_text():

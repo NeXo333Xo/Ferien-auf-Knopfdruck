@@ -29,10 +29,21 @@ def zeile(**werte):
         "anzahl_tn": 20,
         "alter_von": 6,
         "alter_bis": 10,
+        "fruehbetreuung": 1,
+        "ferien": "Herbst",
         "kosten_vertrag": 100,
         "honorar_vor_nach": 0,
         "honorar_dauer": 100,
         "plz": 65189.0,
+        "betreuungskosten": 0,
+        "betreuung_stunden": 0,
+        "betreuung_ferienprogramm": 0,
+        "betreuung_extern": 0,
+        "essen_kosten": 0,
+        "essen_referenten": 0,
+        "essen_gesamt": 0,
+        "essen_preis": 0,
+        "essen_zustaendigkeit": None,
     }
     standard.update(werte)
 
@@ -49,10 +60,21 @@ def zeile(**werte):
     spalten[16] = standard["anzahl_tn"]
     spalten[17] = standard["alter_von"]
     spalten[18] = standard["alter_bis"]
+    spalten[19] = standard["fruehbetreuung"]
     spalten[23] = standard["kosten_vertrag"]
     spalten[27] = standard["honorar_vor_nach"]
     spalten[28] = standard["honorar_dauer"]
+    spalten[32] = standard["betreuungskosten"]
+    spalten[33] = standard["betreuung_stunden"]
+    spalten[34] = standard["betreuung_ferienprogramm"]
+    spalten[35] = standard["betreuung_extern"]
+    spalten[36] = standard["essen_kosten"]
+    spalten[37] = standard["essen_referenten"]
+    spalten[38] = standard["essen_gesamt"]
+    spalten[39] = standard["essen_preis"]
+    spalten[40] = standard["essen_zustaendigkeit"]
     spalten[45] = standard["plz"]
+    spalten[49] = standard["ferien"]
     return spalten
 
 
