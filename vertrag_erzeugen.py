@@ -43,7 +43,7 @@ FERIEN_KATEGORIEN = ("ostern", "sommer", "herbst", "workshop")
 def gruppiere_nach_id_woche_und_wer(
     veranstaltungen: list[Event],
 ) -> dict[tuple[str, int | None, str | None], list[Event]]:
-    """Gruppiert nach ID-Nr., Woche und Wer.
+    """Backup-Gruppierung nach ID-Nr., Woche und Wer.
 
     Gleiche ID-Nr. und Woche mit unterschiedlichen Wer-Werten werden
     als separate Verträge behandelt. Fehlendes Wer verwirft keine
@@ -57,6 +57,20 @@ def gruppiere_nach_id_woche_und_wer(
         gruppiert[
             (veranstaltung.event_id, veranstaltung.week, veranstaltung.wer)
         ].append(veranstaltung)
+
+    return gruppiert
+
+
+def gruppiere_nach_id_und_wer(
+    veranstaltungen: list[Event],
+) -> dict[tuple[str, str | None], list[Event]]:
+    """Gruppiert einen Vertrag nach ID-Nr. und Wer über alle Wochen."""
+    gruppiert: dict[tuple[str, str | None], list[Event]] = defaultdict(list)
+
+    for veranstaltung in veranstaltungen:
+        gruppiert[(veranstaltung.event_id, veranstaltung.wer)].append(
+            veranstaltung
+        )
 
     return gruppiert
 
@@ -129,11 +143,11 @@ def _baue_kostenaufstellung(
 def baue_vorlagenkontext(
     vertragsveranstaltungen: list[Event],
 ) -> dict:
-    """Baut den Jinja-Kontext für eine ID-Woche-Wer-Gruppe.
+    """Baut den Jinja-Kontext für einen ID-Wer-Jahresvertrag.
 
     Nimmt Institution/Referent-Kontaktdaten von der ersten Veranstaltung
-    der Gruppe (sollte für alle Veranstaltungen derselben ID-Nr., Woche
-    und Wer identisch sein;
+    der Gruppe (sollte für alle Veranstaltungen derselben ID-Nr. und Wer
+    identisch sein;
     bei Abweichungen innerhalb einer Gruppe lohnt sich
     eine Plausibilitätsprüfung der Excel-Daten, siehe Kür-Anforderung
     im Hackathon-Briefing). Summiert "Kosten (Vertrag)" innerhalb
@@ -452,30 +466,28 @@ def erzeuge_vertraege(
     vorlagenpfad: str | Path,
     ausgabeordner: str | Path,
 ) -> list[Path]:
-    """Erzeugt für jede ID-Woche-Wer-Gruppe einen Word-Vertrag.
+    """Erzeugt für jede ID-Wer-Gruppe einen Word-Jahresvertrag.
 
     Gibt die Liste der erzeugten Dateipfade zurück.
     """
     ausgabeordner = Path(ausgabeordner)
     ausgabeordner.mkdir(parents=True, exist_ok=True)
 
-    gruppiert = gruppiere_nach_id_woche_und_wer(veranstaltungen)
+    gruppiert = gruppiere_nach_id_und_wer(veranstaltungen)
     erstellte_dateien: list[Path] = []
 
-    for (event_id, woche, wer), vertragsveranstaltungen in gruppiert.items():
+    for (event_id, wer), vertragsveranstaltungen in gruppiert.items():
         kontext = baue_vorlagenkontext(vertragsveranstaltungen)
 
         dokument = DocxTemplate(vorlagenpfad)
         dokument.render(kontext)
 
-        wochenbezeichnung = str(woche) if woche is not None else "unbekannt"
         id_bezeichnung = _bereinige_dateinamensbestandteil(event_id)
         wer_bezeichnung = _bereinige_dateinamensbestandteil(
             wer or "ohne_Wer"
         )
         ausgabepfad = ausgabeordner / (
-            f"Vertrag_ID_{id_bezeichnung}_Woche_{wochenbezeichnung}"
-            f"_Wer_{wer_bezeichnung}_2026.docx"
+            f"Vertrag_ID_{id_bezeichnung}_Wer_{wer_bezeichnung}_2026.docx"
         )
         dokument.save(ausgabepfad)
         _setze_kaestchenzustaende(ausgabepfad, kontext)

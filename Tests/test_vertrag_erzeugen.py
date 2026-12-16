@@ -1,8 +1,13 @@
 import unittest
 from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 from vertrag_erzeugen import (
     baue_vorlagenkontext,
+    erzeuge_vertraege,
+    gruppiere_nach_id_und_wer,
     gruppiere_nach_id_woche_und_wer,
 )
 from models import Event, Kostenaufstellung, Referent
@@ -52,6 +57,59 @@ class GruppierungNachIdWocheUndWerTests(unittest.TestCase):
             sum(map(len, gruppiert.values())),
             len(veranstaltungen),
         )
+
+    def test_jahresvertrag_gruppiert_ueber_wochen_nach_id_und_wer(self):
+        veranstaltungen = [
+            erstelle_veranstaltung(1, "9017", 1, "RM"),
+            erstelle_veranstaltung(2, "9017", 2, "RM"),
+            erstelle_veranstaltung(3, "9017", 1, "IZ"),
+            erstelle_veranstaltung(4, "3006", 1, None),
+        ]
+
+        gruppiert = gruppiere_nach_id_und_wer(veranstaltungen)
+
+        self.assertEqual(len(gruppiert), 3)
+        self.assertEqual(len(gruppiert[("9017", "RM")]), 2)
+        self.assertEqual(len(gruppiert[("9017", "IZ")]), 1)
+        self.assertEqual(len(gruppiert[("3006", None)]), 1)
+
+    def test_erzeugt_einen_vertrag_fuer_mehrere_wochen(self):
+        veranstaltungen = [
+            erstelle_veranstaltung(
+                1,
+                "9017",
+                1,
+                "RM",
+                title="Erstes Angebot",
+            ),
+            erstelle_veranstaltung(
+                2,
+                "9017",
+                2,
+                "RM",
+                title="Zweites Angebot",
+            ),
+        ]
+        vorlagenpfad = (
+            Path(__file__).resolve().parents[1]
+            / "vertrag_vorlagen"
+            / "word_vorlage.docx"
+        )
+
+        with TemporaryDirectory() as temporaerer_ordner:
+            dateien = erzeuge_vertraege(
+                veranstaltungen,
+                vorlagenpfad,
+                temporaerer_ordner,
+            )
+
+            self.assertEqual(len(dateien), 1)
+            self.assertEqual(
+                dateien[0].name,
+                "Vertrag_ID_9017_Wer_RM_2026.docx",
+            )
+            with ZipFile(dateien[0]) as dokument:
+                self.assertIsNone(dokument.testzip())
 
     def test_vorlage_verwendet_den_veranstaltungstitel(self):
         veranstaltung = erstelle_veranstaltung(
