@@ -1,0 +1,7 @@
+[run]
+source = .
+omit =
+    Tests/*
+    */Tests/*
+    .venv/*
+    */.venv/*
