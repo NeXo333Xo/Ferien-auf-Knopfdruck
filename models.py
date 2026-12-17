@@ -47,6 +47,15 @@ class Kostenaufstellung(BaseModel):
     material_brutto: Decimal | None = None
     sonstiges: Decimal | None = None
     raummiete: Decimal | None = None
+    betreuungskosten: Decimal | None = None
+    betreuung_stunden_taeglich: Decimal | None = None
+    betreuung_ferienprogramm: int | None = None
+    betreuung_extern: int | None = None
+    essen_kosten: Decimal | None = None
+    essen_anzahl_referenten: int | None = None
+    essen_anzahl_gesamt: int | None = None
+    essen_preis_pro_essen: Decimal | None = None
+    essen_zustaendigkeit: str | None = None
 
 
 class Event(BaseModel):
@@ -64,12 +73,14 @@ class Event(BaseModel):
     title: str
     wer: str | None = None
     week: int | None = None
+    ferienzeitraum: Literal["ostern", "sommer", "herbst", "workshop"] | None = None
     status_vertrag: str | None = None
     start_date: date | None = None
     end_date: date | None = None
     start_time: time | None = None
     end_time: time | None = None
     location: str | None = None
+    early_care: bool | None = None
     capacity: int | None = None
     min_age: int | None = None
     max_age: int | None = None
