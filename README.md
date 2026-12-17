@@ -1,5 +1,8 @@
 # Ferien auf Knopfdruck
 
+[![CI](https://github.com/NeXo333Xo/Ferien-auf-Knopfdruck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NeXo333Xo/Ferien-auf-Knopfdruck/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/NeXo333Xo/Ferien-auf-Knopfdruck/branch/main/graph/badge.svg)](https://codecov.io/gh/NeXo333Xo/Ferien-auf-Knopfdruck)
+
 ## Projektbeschreibung
 
 Dieses Projekt entsteht im Rahmen des Moduls Digital Government
