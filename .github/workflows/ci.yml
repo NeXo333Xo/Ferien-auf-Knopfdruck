@@ -13,8 +13,8 @@ permissions:
   pull-requests: write
 
 jobs:
-  test:
-    name: test
+  tests:
+    name: test (${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -73,3 +73,19 @@ jobs:
         with:
           coverageFile: coverage.xml
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  # Fester Check-Name "test" für die Branch Protection, unabhängig
+  # davon, welche Python-Versionen die Matrix gerade enthält.
+  test:
+    name: test
+    if: always()
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ergebnis aller Python-Versionen prüfen
+        run: |
+          if [ "${{ needs.tests.result }}" != "success" ]; then
+            echo "Mindestens eine Python-Version ist fehlgeschlagen."
+            exit 1
+          fi
+          echo "Alle Python-Versionen erfolgreich."
