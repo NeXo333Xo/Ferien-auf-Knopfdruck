@@ -37,7 +37,7 @@ auf Grundlage einer bestehenden Excel-Kalkulationsdatei.
 
 ## Voraussetzungen
 
-- Python 3.12
+- Python 3.14 (Python 3.12 wird übergangsweise weiterhin in der CI getestet)
 - Git
 - Eine geeignete Entwicklungsumgebung, z. B. Visual Studio Code
 
@@ -52,9 +52,20 @@ cd Ferien-auf-Knopfdruck
 
 ### 2. Virtuelle Umgebung erstellen
 
+Windows (PowerShell):
+
 ```powershell
-py -3.12 -m venv .venv
+py -3.14 -m venv .venv
 ```
+
+Linux / macOS:
+
+```bash
+python3.14 -m venv .venv
+```
+
+Wer bereits eine `.venv` mit Python 3.12 hat, löscht den Ordner
+`.venv` und legt die Umgebung wie oben neu an.
 
 ### 3. Virtuelle Umgebung aktivieren
 
