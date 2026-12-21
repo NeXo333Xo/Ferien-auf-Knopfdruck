@@ -13,9 +13,13 @@ permissions:
   pull-requests: write
 
 jobs:
-  test:
-    name: test
+  tests:
+    name: test (${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.14"]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -23,7 +27,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
@@ -35,7 +39,28 @@ jobs:
           --cov-report=term-missing
           --cov-report=xml:coverage.xml
 
+      # Kernabläufe mit der Beispieldatei unter jeder Python-Version
+      # einmal komplett durchlaufen: Excel-Import und Validierung
+      # (main.py bricht bei Fehlern mit Exit-Code 1 ab) sowie
+      # Vertragserzeugung mit der Word-Vorlage.
+      - name: Smoke-Test Excel-Import und Vertragserzeugung
+        run: |
+          python main.py
+          python vertrag_erzeugen.py
+          python - <<'EOF'
+          from pathlib import Path
+          from docx import Document
+
+          dateien = sorted(Path("output/vertraege").glob("*.docx"))
+          assert dateien, "Es wurden keine Verträge erzeugt."
+          for datei in dateien:
+              Document(datei)
+          print(f"{len(dateien)} Verträge erzeugt und lesbar.")
+          EOF
+
+      # Coverage nur einmal melden, sonst erscheint der PR-Kommentar doppelt.
       - name: Upload coverage to Codecov
+        if: matrix.python-version == '3.12'
         uses: codecov/codecov-action@v7.1.1
         with:
           files: ./coverage.xml
@@ -43,8 +68,24 @@ jobs:
           fail_ci_if_error: false
 
       - name: Post coverage report
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.python-version == '3.12'
         uses: orgoro/coverage@v3.2
         with:
           coverageFile: coverage.xml
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  # Fester Check-Name "test" für die Branch Protection, unabhängig
+  # davon, welche Python-Versionen die Matrix gerade enthält.
+  test:
+    name: test
+    if: always()
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ergebnis aller Python-Versionen prüfen
+        run: |
+          if [ "${{ needs.tests.result }}" != "success" ]; then
+            echo "Mindestens eine Python-Version ist fehlgeschlagen."
+            exit 1
+          fi
+          echo "Alle Python-Versionen erfolgreich."
