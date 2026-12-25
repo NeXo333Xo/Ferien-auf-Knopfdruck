@@ -11,6 +11,7 @@ from vertrag_erzeugen import (
     erzeuge_vertraege,
     gruppiere_nach_referent,
     gruppiere_nach_id_woche_und_wer,
+    pruefe_vertragspartner,
 )
 from models import Event, Kostenaufstellung, Referent
 
@@ -97,6 +98,24 @@ class GruppierungNachIdWocheUndWerTests(unittest.TestCase):
         gruppen = gruppiere_nach_referent(veranstaltungen).values()
 
         self.assertEqual([len(gruppe) for gruppe in gruppen], [2, 1])
+
+    def test_abweichende_kontaktdaten_melden_warnung(self):
+        veranstaltungen = [
+            erstelle_veranstaltung(
+                zeile,
+                "9017",
+                1,
+                "RM",
+                referent=Referent(nachname="Muster", email=email),
+            )
+            for zeile, email in ((2, "a@test.de"), (3, "a@test.de"), (4, "b@test.de"))
+        ]
+
+        probleme = pruefe_vertragspartner(veranstaltungen)
+
+        self.assertEqual([p.zeile for p in probleme], [4])
+        self.assertEqual(probleme[0].stufe, "Warnung")
+        self.assertIn("email", probleme[0].meldung)
 
     def test_vertrag_enthaelt_alle_workshops_und_ueberschreibt_nichts(self):
         veranstaltungen = [

@@ -15,7 +15,7 @@ from zipfile import ZipFile
 from docxtpl import DocxTemplate
 from lxml import etree
 
-from models import Event
+from models import Event, ImportProblem, Referent
 
 WORT_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 WORT14_NS = "http://schemas.microsoft.com/office/word/2010/wordml"
@@ -92,6 +92,43 @@ def gruppiere_nach_referent(
     return gruppiert
 
 
+def pruefe_vertragspartner(
+    veranstaltungen: list[Event],
+) -> list[ImportProblem]:
+    """Warnt, wenn gleichnamige Referent*innen abweichende Daten haben.
+
+    Der Vertrag übernimmt die Angaben der ersten Zeile. Abweichungen
+    können ein Tippfehler sein oder zwei verschiedene Personen.
+    """
+    probleme: list[ImportProblem] = []
+
+    for gruppe in gruppiere_nach_referent(veranstaltungen).values():
+        erste = gruppe[0]
+        for veranstaltung in gruppe[1:]:
+            abweichend = [
+                feld
+                for feld in Referent.model_fields
+                if _vergleichswert(getattr(veranstaltung.referent, feld))
+                != _vergleichswert(getattr(erste.referent, feld))
+            ]
+            if abweichend:
+                probleme.append(
+                    ImportProblem(
+                        zeile=veranstaltung.source_row,
+                        feld="Referent",
+                        meldung=(
+                            f"Angaben weichen von Zeile {erste.source_row} "
+                            f"ab ({', '.join(abweichend)}). Der Vertrag "
+                            f"verwendet die Angaben aus Zeile "
+                            f"{erste.source_row}."
+                        ),
+                        stufe="Warnung",
+                    )
+                )
+
+    return probleme
+
+
 def _formatiere_betrag(betrag: Decimal | int) -> str:
     return f"{betrag:,.2f}".replace(",", "X").replace(".", ",").replace(
         "X", "."
@@ -163,7 +200,7 @@ def baue_vorlagenkontext(
     """Baut den Jinja-Kontext für den Jahresvertrag einer Person.
 
     Nimmt Institution/Referent-Kontaktdaten von der ersten Veranstaltung
-    der Gruppe.
+    der Gruppe; Abweichungen meldet pruefe_vertragspartner.
     Summiert "Kosten (Vertrag)" innerhalb dieser Gruppe.
     """
     referent = vertragsveranstaltungen[0].referent
@@ -536,6 +573,8 @@ if __name__ == "__main__":
         print(problem)
 
     veranstaltungen = importergebnis.veranstaltungen
+    for problem in pruefe_vertragspartner(veranstaltungen):
+        print(problem)
     erstellte_dateien = erzeuge_vertraege(
         veranstaltungen,
         vorlagenpfad=projektordner
