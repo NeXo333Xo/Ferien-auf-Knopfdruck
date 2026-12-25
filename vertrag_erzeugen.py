@@ -320,6 +320,11 @@ def baue_vorlagenkontext(
         )
 
     return {
+        "vertragspartner": (
+            " ".join(filter(None, (referent.vorname, referent.nachname)))
+            or referent.institution
+            or ""
+        ),
         "institution": referent.institution or "",
         "nachname": referent.nachname or "",
         "vorname": referent.vorname or "",
@@ -579,7 +584,7 @@ if __name__ == "__main__":
         veranstaltungen,
         vorlagenpfad=projektordner
         / "vertrag_vorlagen"
-        / "word_vorlage.docx",
+        / "word_vorlage_2.docx",
         ausgabeordner=projektordner / "output" / "vertraege",
     )
 

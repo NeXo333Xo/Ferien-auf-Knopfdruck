@@ -117,6 +117,19 @@ class GruppierungNachIdWocheUndWerTests(unittest.TestCase):
         self.assertEqual(probleme[0].stufe, "Warnung")
         self.assertIn("email", probleme[0].meldung)
 
+    def test_vertragspartner_ist_name_mit_institution_als_ersatz(self):
+        for referent, erwartet in (
+            (
+                Referent(nachname="Muster", vorname="Anna", institution="Verein"),
+                "Anna Muster",
+            ),
+            (Referent(institution="Verein"), "Verein"),
+        ):
+            kontext = baue_vorlagenkontext(
+                [erstelle_veranstaltung(1, "1", 1, None, referent=referent)]
+            )
+            self.assertEqual(kontext["vertragspartner"], erwartet)
+
     def test_vertrag_enthaelt_alle_workshops_und_ueberschreibt_nichts(self):
         veranstaltungen = [
             erstelle_veranstaltung(
@@ -138,7 +151,7 @@ class GruppierungNachIdWocheUndWerTests(unittest.TestCase):
         vorlagenpfad = (
             Path(__file__).resolve().parents[1]
             / "vertrag_vorlagen"
-            / "word_vorlage.docx"
+            / "word_vorlage_2.docx"
         )
 
         with TemporaryDirectory() as ordner:
@@ -163,6 +176,11 @@ class GruppierungNachIdWocheUndWerTests(unittest.TestCase):
 
         self.assertIn("Workshop A", text)
         self.assertIn("Workshop B", text)
+        partnerzeilen = {
+            zeile.cells[0].text.strip(): zeile.cells[1].text
+            for zeile in tabellen[0].rows
+        }
+        self.assertEqual(partnerzeilen["Vertragspartner*in"], "Anna Müller")
 
     def test_erzeugt_einen_vertrag_fuer_mehrere_wochen(self):
         veranstaltungen = [
@@ -184,7 +202,7 @@ class GruppierungNachIdWocheUndWerTests(unittest.TestCase):
         vorlagenpfad = (
             Path(__file__).resolve().parents[1]
             / "vertrag_vorlagen"
-            / "word_vorlage.docx"
+            / "word_vorlage_2.docx"
         )
 
         with TemporaryDirectory() as temporaerer_ordner:
