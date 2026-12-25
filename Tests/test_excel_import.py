@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import Decimal
 
 import pytest
@@ -274,13 +274,45 @@ def test_importiert_ferienzeitraum_und_zusatzkosten(excel_datei):
 def test_fehlender_ferienzeitraum_meldet_warnung_ohne_event_zu_verwerfen(
     excel_datei,
 ):
-    ergebnis = load_events(excel_datei([zeile(ferien=None)]))
+    ergebnis = load_events(
+        excel_datei(
+            [
+                zeile(
+                    ferien=None,
+                    datum_von=datetime(2026, 1, 5),
+                    datum_bis=datetime(2026, 1, 9),
+                )
+            ]
+        )
+    )
 
     assert len(ergebnis.veranstaltungen) == 1
     assert any(
         problem.feld == "Ferien" and problem.stufe == "Warnung"
         for problem in ergebnis.probleme
     )
+
+
+@pytest.mark.parametrize(
+    ("beginn", "angabe", "erwartet"),
+    [
+        (datetime(2026, 3, 30), None, "ostern"),
+        (datetime(2026, 6, 29), None, "sommer"),
+        (datetime(2026, 10, 5), None, "herbst"),
+        (datetime(2026, 12, 28), None, None),
+        (datetime(2026, 10, 5), "Workshop", "workshop"),
+    ],
+)
+def test_ferienzeitraum_wird_aus_datum_abgeleitet(
+    excel_datei, beginn, angabe, erwartet
+):
+    ergebnis = load_events(
+        excel_datei(
+            [zeile(ferien=angabe, datum_von=beginn, datum_bis=beginn)]
+        )
+    )
+
+    assert ergebnis.veranstaltungen[0].ferienzeitraum == erwartet
 
 
 def test_parse_ferienzeitraum():
