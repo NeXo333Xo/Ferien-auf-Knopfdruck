@@ -155,6 +155,19 @@ def _kosten_gesamt(veranstaltung: Event) -> Decimal | None:
     )
 
 
+def _angebotsname(veranstaltung: Event) -> str:
+    """Setzt Ferien und Woche vor den Titel, z. B. "Ostern 1 / Töpfern"."""
+    if veranstaltung.ferienzeitraum is None:
+        if veranstaltung.week is None:
+            return veranstaltung.title
+        return f"{veranstaltung.title} / Woche {veranstaltung.week}"
+
+    abschnitt = veranstaltung.ferienzeitraum.capitalize()
+    if veranstaltung.week is not None:
+        abschnitt += f" {veranstaltung.week}"
+    return f"{abschnitt} / {veranstaltung.title}"
+
+
 def _baue_kostenaufstellung(
     veranstaltungen: list[Event],
 ) -> dict[str, dict[str, str]]:
@@ -207,11 +220,7 @@ def baue_vorlagenkontext(
 
     veranstaltungen_fuer_vorlage = [
         {
-            "name": (
-                f"{veranstaltung.title} / Woche {veranstaltung.week}"
-                if veranstaltung.week is not None
-                else veranstaltung.title
-            ),
+            "name": _angebotsname(veranstaltung),
             "datum": (
                 f"{veranstaltung.start_date:%d.%m.%Y} - "
                 f"{veranstaltung.end_date:%d.%m.%Y}"

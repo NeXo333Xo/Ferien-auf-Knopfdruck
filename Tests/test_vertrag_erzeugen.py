@@ -236,6 +236,22 @@ class GruppierungNachIdWocheUndWerTests(unittest.TestCase):
             "Echter Veranstaltungstitel / Woche 1",
         )
 
+    def test_ferien_und_woche_stehen_vor_dem_titel(self):
+        for woche, erwartet in ((1, "Ostern 1 / Töpfern"), (None, "Ostern / Töpfern")):
+            kontext = baue_vorlagenkontext(
+                [
+                    erstelle_veranstaltung(
+                        1,
+                        "1",
+                        woche,
+                        None,
+                        title="Töpfern",
+                        ferienzeitraum="ostern",
+                    )
+                ]
+            )
+            self.assertEqual(kontext["workshops"][0]["name"], erwartet)
+
     def test_fehlende_angaben_erhalten_vorlagenvorgaenge_statt_none(self):
         kontext = baue_vorlagenkontext(
             [erstelle_veranstaltung(1, "9017", 1, "RM")]
