@@ -1,7 +1,7 @@
 """Erstellt bearbeitbare Word-Vertragsentwürfe aus Veranstaltungsdaten.
 
 Baut auf ``models.Event`` und ``excel_import.load_events`` auf. Veranstaltungen werden
-nach ID-Nr., Woche und Wer gruppiert.
+nach Referent*in (Nachname und Vorname) gruppiert.
 """
 
 from collections import defaultdict
@@ -61,16 +61,33 @@ def gruppiere_nach_id_woche_und_wer(
     return gruppiert
 
 
-def gruppiere_nach_id_und_wer(
+def _vergleichswert(text: str | None) -> str:
+    """Macht Texte unabhängig von Groß-/Kleinschreibung und Leerzeichen."""
+    return " ".join((text or "").split()).casefold()
+
+
+def gruppiere_nach_referent(
     veranstaltungen: list[Event],
-) -> dict[tuple[str, str | None], list[Event]]:
-    """Gruppiert einen Vertrag nach ID-Nr. und Wer über alle Wochen."""
-    gruppiert: dict[tuple[str, str | None], list[Event]] = defaultdict(list)
+) -> dict[tuple[str, ...], list[Event]]:
+    """Gruppiert alle Veranstaltungen einer Person zu einem Vertrag.
+
+    Maßgeblich sind Nachname und Vorname (Spalten AQ und AR). Fehlen
+    beide, wird nach ID-Nr. und Wer gruppiert, damit nicht verschiedene
+    unbekannte Personen im selben Vertrag landen.
+    """
+    gruppiert: dict[tuple[str, ...], list[Event]] = defaultdict(list)
 
     for veranstaltung in veranstaltungen:
-        gruppiert[(veranstaltung.event_id, veranstaltung.wer)].append(
-            veranstaltung
+        name = (
+            _vergleichswert(veranstaltung.referent.nachname),
+            _vergleichswert(veranstaltung.referent.vorname),
         )
+        schluessel = (
+            ("referent", *name)
+            if any(name)
+            else ("id_wer", veranstaltung.event_id, veranstaltung.wer or "")
+        )
+        gruppiert[schluessel].append(veranstaltung)
 
     return gruppiert
 
@@ -143,15 +160,11 @@ def _baue_kostenaufstellung(
 def baue_vorlagenkontext(
     vertragsveranstaltungen: list[Event],
 ) -> dict:
-    """Baut den Jinja-Kontext für einen ID-Wer-Jahresvertrag.
+    """Baut den Jinja-Kontext für den Jahresvertrag einer Person.
 
     Nimmt Institution/Referent-Kontaktdaten von der ersten Veranstaltung
-    der Gruppe (sollte für alle Veranstaltungen derselben ID-Nr. und Wer
-    identisch sein;
-    bei Abweichungen innerhalb einer Gruppe lohnt sich
-    eine Plausibilitätsprüfung der Excel-Daten, siehe Kür-Anforderung
-    im Hackathon-Briefing). Summiert "Kosten (Vertrag)" innerhalb
-    dieser Gruppe.
+    der Gruppe.
+    Summiert "Kosten (Vertrag)" innerhalb dieser Gruppe.
     """
     referent = vertragsveranstaltungen[0].referent
 
@@ -308,7 +321,18 @@ def baue_vorlagenkontext(
 
 
 def _bereinige_dateinamensbestandteil(wert: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]+", "_", wert).strip("._") or "unbekannt"
+    return re.sub(r"[^\w.-]+", "_", wert).strip("._") or "unbekannt"
+
+
+def _dateiname_ohne_endung(veranstaltung: Event) -> str:
+    referent = veranstaltung.referent
+    name = "_".join(filter(None, (referent.nachname, referent.vorname)))
+    if name:
+        return f"Vertrag_{_bereinige_dateinamensbestandteil(name)}_2026"
+
+    event_id = _bereinige_dateinamensbestandteil(veranstaltung.event_id)
+    wer = _bereinige_dateinamensbestandteil(veranstaltung.wer or "ohne_Wer")
+    return f"Vertrag_ID_{event_id}_Wer_{wer}_2026"
 
 
 def _kaestchenzustaende(kontext: dict) -> dict[str, bool]:
@@ -466,29 +490,32 @@ def erzeuge_vertraege(
     vorlagenpfad: str | Path,
     ausgabeordner: str | Path,
 ) -> list[Path]:
-    """Erzeugt für jede ID-Wer-Gruppe einen Word-Jahresvertrag.
+    """Erzeugt für jede*n Referent*in einen Word-Jahresvertrag.
 
     Gibt die Liste der erzeugten Dateipfade zurück.
     """
     ausgabeordner = Path(ausgabeordner)
     ausgabeordner.mkdir(parents=True, exist_ok=True)
 
-    gruppiert = gruppiere_nach_id_und_wer(veranstaltungen)
+    gruppiert = gruppiere_nach_referent(veranstaltungen)
     erstellte_dateien: list[Path] = []
+    vergebene_namen: set[str] = set()
 
-    for (event_id, wer), vertragsveranstaltungen in gruppiert.items():
+    for vertragsveranstaltungen in gruppiert.values():
         kontext = baue_vorlagenkontext(vertragsveranstaltungen)
 
         dokument = DocxTemplate(vorlagenpfad)
         dokument.render(kontext)
 
-        id_bezeichnung = _bereinige_dateinamensbestandteil(event_id)
-        wer_bezeichnung = _bereinige_dateinamensbestandteil(
-            wer or "ohne_Wer"
-        )
-        ausgabepfad = ausgabeordner / (
-            f"Vertrag_ID_{id_bezeichnung}_Wer_{wer_bezeichnung}_2026.docx"
-        )
+        basisname = _dateiname_ohne_endung(vertragsveranstaltungen[0])
+        dateiname = basisname
+        nummer = 2
+        # Bereinigte Namen können gleich sein: nie einen Vertrag überschreiben.
+        while dateiname.casefold() in vergebene_namen:
+            dateiname = f"{basisname}_{nummer}"
+            nummer += 1
+        vergebene_namen.add(dateiname.casefold())
+        ausgabepfad = ausgabeordner / f"{dateiname}.docx"
         dokument.save(ausgabepfad)
         _setze_kaestchenzustaende(ausgabepfad, kontext)
         erstellte_dateien.append(ausgabepfad)

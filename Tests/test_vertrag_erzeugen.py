@@ -4,10 +4,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+from docx import Document
+
 from vertrag_erzeugen import (
     baue_vorlagenkontext,
     erzeuge_vertraege,
-    gruppiere_nach_id_und_wer,
+    gruppiere_nach_referent,
     gruppiere_nach_id_woche_und_wer,
 )
 from models import Event, Kostenaufstellung, Referent
@@ -58,20 +60,90 @@ class GruppierungNachIdWocheUndWerTests(unittest.TestCase):
             len(veranstaltungen),
         )
 
-    def test_jahresvertrag_gruppiert_ueber_wochen_nach_id_und_wer(self):
+    def test_jahresvertrag_gruppiert_nach_referent_ueber_ids(self):
+        anna = Referent(nachname="Muster", vorname="Anna")
+        veranstaltungen = [
+            erstelle_veranstaltung(1, "9017", 1, "RM", referent=anna),
+            erstelle_veranstaltung(
+                2,
+                "3006",
+                2,
+                "IZ",
+                referent=Referent(nachname=" muster", vorname="ANNA "),
+            ),
+            erstelle_veranstaltung(
+                3,
+                "9017",
+                1,
+                "RM",
+                referent=Referent(nachname="Muster", vorname="Ben"),
+            ),
+        ]
+
+        gruppen = gruppiere_nach_referent(veranstaltungen).values()
+
+        self.assertEqual(
+            [[v.source_row for v in gruppe] for gruppe in gruppen],
+            [[1, 2], [3]],
+        )
+
+    def test_ohne_namen_wird_nach_id_und_wer_getrennt(self):
         veranstaltungen = [
             erstelle_veranstaltung(1, "9017", 1, "RM"),
             erstelle_veranstaltung(2, "9017", 2, "RM"),
-            erstelle_veranstaltung(3, "9017", 1, "IZ"),
-            erstelle_veranstaltung(4, "3006", 1, None),
+            erstelle_veranstaltung(3, "3006", 1, None),
         ]
 
-        gruppiert = gruppiere_nach_id_und_wer(veranstaltungen)
+        gruppen = gruppiere_nach_referent(veranstaltungen).values()
 
-        self.assertEqual(len(gruppiert), 3)
-        self.assertEqual(len(gruppiert[("9017", "RM")]), 2)
-        self.assertEqual(len(gruppiert[("9017", "IZ")]), 1)
-        self.assertEqual(len(gruppiert[("3006", None)]), 1)
+        self.assertEqual([len(gruppe) for gruppe in gruppen], [2, 1])
+
+    def test_vertrag_enthaelt_alle_workshops_und_ueberschreibt_nichts(self):
+        veranstaltungen = [
+            erstelle_veranstaltung(
+                zeile,
+                event_id,
+                1,
+                None,
+                title=titel,
+                referent=Referent(nachname=nachname, vorname="Anna"),
+            )
+            for zeile, event_id, titel, nachname in (
+                (1, "1", "Workshop A", "Müller"),
+                (2, "2", "Workshop B", "Müller"),
+                (3, "3", "Workshop C", "Möller"),
+                (4, "4", "Workshop D", "Mu/ster"),
+                (5, "5", "Workshop E", "Mu?ster"),
+            )
+        ]
+        vorlagenpfad = (
+            Path(__file__).resolve().parents[1]
+            / "vertrag_vorlagen"
+            / "word_vorlage.docx"
+        )
+
+        with TemporaryDirectory() as ordner:
+            dateien = erzeuge_vertraege(veranstaltungen, vorlagenpfad, ordner)
+
+            self.assertEqual(
+                [datei.name for datei in dateien],
+                [
+                    "Vertrag_Müller_Anna_2026.docx",
+                    "Vertrag_Möller_Anna_2026.docx",
+                    "Vertrag_Mu_ster_Anna_2026.docx",
+                    "Vertrag_Mu_ster_Anna_2026_2.docx",
+                ],
+            )
+            tabellen = Document(dateien[0]).tables
+            text = "\n".join(
+                zelle.text
+                for tabelle in tabellen
+                for zeile in tabelle.rows
+                for zelle in zeile.cells
+            )
+
+        self.assertIn("Workshop A", text)
+        self.assertIn("Workshop B", text)
 
     def test_erzeugt_einen_vertrag_fuer_mehrere_wochen(self):
         veranstaltungen = [
