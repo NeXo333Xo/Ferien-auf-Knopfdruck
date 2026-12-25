@@ -30,6 +30,17 @@ FORMEL_SPALTEN = {
     28: "Honorar für die Dauer der Veranstaltung",
 }
 
+# Monat des Veranstaltungsbeginns -> Ferien (hessische Schulferien).
+FERIEN_NACH_MONAT = {
+    3: "ostern",
+    4: "ostern",
+    6: "sommer",
+    7: "sommer",
+    8: "sommer",
+    9: "sommer",
+    10: "herbst",
+}
+
 # Fehlerwerte, die Excel in Zellen speichert, wenn eine Formel nicht
 # berechnet werden kann. openpyxl liefert sie als Text zurück.
 EXCEL_FEHLERWERTE = {
@@ -203,6 +214,18 @@ def parse_ferienzeitraum(value: str | int | float | None) -> str | None:
     return normalized
 
 
+def ferienzeitraum_aus_datum(start_date: date | None) -> str | None:
+    """Leitet die Ferien aus dem Monat des Veranstaltungsbeginns ab.
+
+    Grundlage sind die hessischen Schulferien. Andere Monate (z. B.
+    Winterferien) ergeben None, weil der Vertrag dafür keine eindeutige
+    Zeile in der Kostenaufstellung hat.
+    """
+    if start_date is None:
+        return None
+    return FERIEN_NACH_MONAT.get(start_date.month)
+
+
 def as_text(value: str | int | float | None) -> str | None:
     """Erzwingt Text für Felder, die inhaltlich Text sind (PLZ,
     Telefonnummer), von Excel aber als Zahl gespeichert wurden.
@@ -360,7 +383,11 @@ def _zeile_einlesen(
             title=title,
             wer=as_text(row[3]),
             week=konvertiere(parse_ganzzahl, 4, "WOCHE"),
-            ferienzeitraum=konvertiere(parse_ferienzeitraum, 49, "Ferien"),
+            # Eine Angabe in der Excel-Datei hat Vorrang vor der Ableitung.
+            ferienzeitraum=(
+                konvertiere(parse_ferienzeitraum, 49, "Ferien")
+                or ferienzeitraum_aus_datum(start_date)
+            ),
             status_vertrag=as_text(row[5]),
             start_date=start_date,
             end_date=konvertiere(parse_date, 12, "Datum Ende"),
@@ -448,7 +475,8 @@ def load_events(file_path: str | Path) -> ImportErgebnis:
                             zeile=row_number,
                             feld="Ferien",
                             meldung=(
-                                "Ferien fehlt. Die Einzelkosten können daher "
+                                "Ferien fehlt und lässt sich nicht aus dem "
+                                "Datum ableiten. Die Einzelkosten können daher "
                                 "keiner Ferienzeile im Vertrag zugeordnet werden."
                             ),
                             stufe="Warnung",
